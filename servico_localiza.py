@@ -417,7 +417,15 @@ def main(argv: list[str] | None = None) -> int:
             log(f"erro no laco: {type(e).__name__}: {e} -- reconecto em 30s")
             context = None
             time.sleep(30)
-        time.sleep(5)
+        # Esperar PELO Playwright, nao com time.sleep: so assim os eventos do navegador
+        # (abas novas, navegacao feita a mao no login) continuam sendo processados.
+        try:
+            if context is not None and context.pages:
+                context.pages[0].wait_for_timeout(5_000)
+            else:
+                time.sleep(5)
+        except Exception:
+            time.sleep(5)
 
 
 if __name__ == "__main__":

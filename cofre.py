@@ -153,8 +153,20 @@ def descrever_abas(context) -> list[str]:
 
 
 def esta_logado(page) -> bool:
-    """Checagem passiva (nao navega, nao clica): seguro de rodar enquanto alguem loga."""
+    """
+    Checagem passiva (nao navega, nao clica): seguro de rodar enquanto alguem loga.
+
+    O page.title() antes NAO e enfeite. No sync API do Playwright os eventos do
+    navegador (ex.: "a aba navegou para outra URL") so sao processados quando o Python
+    faz alguma chamada ao Playwright; time.sleep nao processa nada e page.url devolve o
+    ultimo valor JA processado. Sem uma chamada de verdade, um servico conectado desde
+    a tela de login via page.url congelada em /login para sempre -- e _logado() sai
+    pelo "/login" sem chamar nada (confirmado no 1o uso real, 2026-12-06: Chrome
+    logado, servico "deslogado"). title() e uma ida-e-volta que despacha os eventos
+    pendentes antes de lermos a URL.
+    """
     try:
+        page.title()
         return _logado(page)
     except Exception:
         return False
