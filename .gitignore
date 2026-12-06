@@ -7,3 +7,4 @@ saidas/
 *.log
 .DS_Store
 _debug_*.png
+.perfil_localiza/

@@ -159,6 +159,14 @@ CAMINHO_RESULTADO = SAIDA_DIR / "resultado_localiza.csv"
 PINTURAS_PRIORIDADE = ["solida", "metalica", "perolizada"]
 MAX_TENTATIVAS = 3
 MAX_OPORTUNIDADES_TENTADAS = 10
+# Quantos modelos SEGUIDOS podem chegar em "falhou" antes de abortar a rodada.
+# Sem isso, uma sessao que caiu no meio gastaria horas "falhando" o catalogo
+# inteiro. Abortar preserva o plano: a proxima rodada retoma de onde parou.
+MAX_MODELOS_FALHOS_SEGUIDOS = 4
+
+
+class SessaoExpirada(RuntimeError):
+    """O portal pediu login de novo. Quem chama (servico) avisa e espera o login."""
 
 # [debug] corta a lista descoberta pra testar o ciclo completo (descoberta ->
 # plano -> processar -> csv -> resume) rapido, sem esperar pelos ~219 modelos
@@ -222,6 +230,14 @@ def _logado(page: Page) -> bool:
     if any(trecho in url for trecho in ("/login", "/identity/", "/secur/")):
         return False
     return page.get_by_placeholder("Search...").count() > 0
+
+
+def _sessao_caiu(page: Page) -> bool:
+    """Checagem barata (so a URL, sem tocar na pagina): o portal mandou pro login?"""
+    try:
+        return any(trecho in page.url for trecho in ("/login", "/identity/", "/secur/"))
+    except Exception:
+        return False
 
 
 def _esperar_logado(page: Page, timeout_ms: int = 600_000):
@@ -653,16 +669,37 @@ class Localiza:
     nome = "localiza"
     metodo = "raspagem"  # simulacao via "Nova Proposta"; Excel com 2FA fica de reserva
 
-    def coletar(self, context) -> list[LinhaPreco]:
+    def coletar(self, context, esperar_login_s: int = 180) -> list[LinhaPreco]:
+        """
+        Abre UMA aba propria no 'context' recebido e fecha so ela no fim (nunca
+        fecha o navegador) -- por isso serve tanto pro navegador do executar.py
+        quanto pro Chrome dedicado do servico_localiza (cofre de login).
+
+        esperar_login_s: quanto esperar o portal mostrar a home logada.
+          180 (padrao) = execucao manual, da tempo de logar + verificacao 2 etapas.
+          ~20 = servico: o login ja existe no Chrome dedicado; se nao estiver
+          logado, levanta SessaoExpirada em vez de ficar esperando.
+        """
         SAIDA_DIR.mkdir(exist_ok=True)
         page = context.new_page()
+        try:
+            return self._coletar_na_pagina(page, esperar_login_s)
+        finally:
+            try:
+                page.close()
+            except Exception:
+                pass  # navegador ja fechou -- nada a fazer
 
+    def _coletar_na_pagina(self, page: Page, esperar_login_s: int) -> list[LinhaPreco]:
         page.goto(PORTAL)
         # 180s (era 60s): confirmado 2026-11-09 que a verificacao em 2 etapas
         # (Toopher) pode passar de 60s e o robo morria na tela de verificacao.
         # _esperar_logado() sai assim que loga, entao esperar mais nao custa nada.
-        print("   [localiza] aguardando login -- ate 180s pra logar (inclui a verificacao em 2 etapas)...", flush=True)
-        _esperar_logado(page, timeout_ms=180_000)
+        print(f"   [localiza] aguardando login -- ate {esperar_login_s}s (inclui a verificacao em 2 etapas)...", flush=True)
+        try:
+            _esperar_logado(page, timeout_ms=esperar_login_s * 1000)
+        except TimeoutError as e:
+            raise SessaoExpirada(str(e)) from e
         print("   [localiza] logado, seguindo com o formulario...", flush=True)
 
         _clicar_visivel(page.get_by_text("MENU"))
@@ -694,6 +731,7 @@ class Localiza:
         _salvar_plano(plano)
 
         linhas_totais: list[LinhaPreco] = []
+        falhos_seguidos = 0
         while True:
             modelo = _proximo_modelo(plano)
             if modelo is None:
@@ -705,13 +743,23 @@ class Localiza:
                 _gravar_resultado(linhas)
                 plano[modelo] = {"status": "concluido", "tentativas": plano[modelo]["tentativas"]}
                 linhas_totais.extend(linhas)
+                falhos_seguidos = 0
             except Exception as e:
                 tentativas = plano[modelo]["tentativas"] + 1
                 status = "falhou" if tentativas >= MAX_TENTATIVAS else "erro"
                 plano[modelo] = {"status": status, "tentativas": tentativas}
                 print(f"   [localiza] modelo {modelo!r} -> {status} (tentativa {tentativas}): {e}", flush=True)
+                if status == "falhou":
+                    falhos_seguidos += 1
+                _salvar_plano(plano)  # antes de abortar: o progresso nao se perde
+                if _sessao_caiu(page):
+                    raise SessaoExpirada(f"o portal mandou pro login no meio do ciclo (url: {page.url})") from e
+                if falhos_seguidos >= MAX_MODELOS_FALHOS_SEGUIDOS:
+                    raise RuntimeError(
+                        f"{falhos_seguidos} modelos seguidos falharam -- abortando a rodada "
+                        "(plano salvo; a proxima rodada retoma)"
+                    ) from e
             _salvar_plano(plano)
 
         print(f"   [localiza] job concluido -- {len(linhas_totais)} linhas nesta execucao", flush=True)
-        page.close()
         return linhas_totais

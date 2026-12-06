@@ -15,7 +15,10 @@ derruba o servidor de crédito.
 ## Estrutura
 
 ```
-navegador.py          navegador com perfil logado persistente (.perfil_chrome/)
+navegador.py          navegador com perfil logado persistente (.perfil_chrome/) — uso manual
+cofre.py              Chrome dedicado da Localiza (login vive nele) + clique de vigia
+servico_localiza.py   serviço que fica ligado: vigia o login e roda o ciclo diário
+enviar_farol.py       confere o CSV e põe na fila de cargas do Farol de Preço
 modelos.py             LinhaPreco
 precificacao/
 ├── base.py            contrato CaminhoPreco (coletar)
@@ -24,7 +27,7 @@ precificacao/
 ├── unidas/    ⏳ baixar tabela de preço (SEM 2FA — começar aqui)
 ├── fluor/     ⏳ raspar tela (fácil)
 ├── sinedrive/ ⏳ filtrar PF/PJ + raspar (sessão cai)
-├── localiza/  ⏳ baixar Excel (2FA a cada 15d, só o sócio tem)
+├── localiza/  ✅ simulador "Nova Proposta" (221 modelos × 51 combinações) — roda no serviço diário
 ├── lm/        ⏳ tempo real, ordem dinâmica (mais difícil)
 ├── movida/    ⏳ já tem Excel interno (por último)
 ├── livre/     ⏳ tabela de preços logada
@@ -57,3 +60,54 @@ O pipeline hoje só coleta e imprime. Falta:
    (`Simulador*.xlsx` + `*Livre*.xlsx`) e salvar em
    `Price Intelligence/bases_base/<próximo número>/`.
 3. Rodar `etl/extract.py && etl/seed_supabase.py` lá para publicar no Farol.
+
+## Serviço diário da Localiza (o que roda no PC dedicado)
+
+`servico_localiza.py` fica ligado para sempre. Todo dia às **20:00** (hora do PC)
+coleta o catálogo inteiro da Localiza (~4h30), confere o CSV e sobe para a **fila de
+cargas do Farol** — o mesmo caminho da aba `/bases`, com as travas do ETL. Depois
+acompanha a carga e avisa se o Farol recusar.
+
+**Cofre de login.** O login mora num Chrome só da Localiza (`.perfil_localiza/`, porta
+9301, só em 127.0.0.1) que sobe separado do Python. Reiniciar ou atualizar o serviço
+**não desloga**. A cada 10 min o serviço recarrega o portal e clica na caixa de busca
+para a sessão não expirar por inatividade; isso também é a checagem de que o login
+continua de pé. Outra plataforma ganharia o próprio cofre (`COFRE_PORTA`/`COFRE_PERFIL`).
+
+**Quando precisa de você:** só se o login cair (portal pediu login, Chrome foi
+fechado, PC reiniciou/dormiu). O serviço avisa (log, notificação no Mac e, se
+configurado, `ALERTA_WEBHOOK_URL`) e espera; você loga na janela do Chrome dedicado e
+ele retoma sozinho, inclusive um ciclo atrasado, de onde parou.
+
+### Instalar (uma vez, no PC dedicado)
+
+```bash
+git clone https://github.com/evanzreal/inovare-rpa-precos.git && cd inovare-rpa-precos
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env        # preencha SUPA_PROJECTID, SUPA_SECRETKEY (e CARGA_GITHUB_TOKEN)
+
+# 1) primeiro login, acompanhando: abre o Chrome dedicado e espera você logar
+.venv/bin/python servico_localiza.py
+# 2) com o login feito, confira o clique (em outro terminal)
+.venv/bin/python servico_localiza.py --testar-clique
+# 3) 1º ciclo acompanhado, sem esperar as 20h (pare com Ctrl-C quando quiser)
+.venv/bin/python servico_localiza.py --rodar-agora
+
+# 4) deixar para sempre (Mac): sobe no login e reinicia sozinho
+bash deploy/mac/instalar.sh
+```
+
+Atualizar depois: `bash deploy/mac/atualizar.sh` (reinicia só o Python; o login fica).
+No Windows: Agendador de Tarefas → "Ao fazer logon" → `.venv\Scripts\python.exe servico_localiza.py`,
+com "reiniciar se falhar"; e desligue a suspensão do PC.
+
+O PC precisa: ligado, **com sessão de usuário aberta** (o Chrome tem janela), sem
+dormir e com o Google Chrome instalado. Estado em `saidas/estado_servico.json`, ciclos
+anteriores em `saidas/historico/`, log em `saidas/servico.log`.
+
+### Testes
+
+```bash
+.venv/bin/python -m unittest discover -s tests -t . -v
+.venv/bin/python enviar_farol.py --dry-run     # confere o CSV atual, sem enviar
+```
