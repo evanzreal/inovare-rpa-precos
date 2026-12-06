@@ -5,3 +5,5 @@ __pycache__/
 saidas/
 .env
 *.log
+.DS_Store
+_debug_*.png
