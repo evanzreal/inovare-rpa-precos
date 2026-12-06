@@ -315,6 +315,21 @@ def conferir_carga_pendente(estado: dict) -> None:
 
 # --------------------------------------------------------------------- laco principal
 
+def diagnostico() -> int:
+    """So olha: lista as abas do Chrome dedicado e se cada uma esta logada. Nao navega."""
+    if not cofre.chrome_no_ar():
+        print(f"o Chrome dedicado NAO esta no ar (porta {cofre.PORTA}).")
+        return 1
+    with sync_playwright() as p:
+        _, context = cofre.conectar(p)
+        for linha in cofre.descrever_abas(context):
+            print(linha)
+    if ESTADO.exists():
+        e = json.loads(ESTADO.read_text(encoding="utf-8"))
+        print(f"estado do servico: logado={e.get('logado')} ultimo_ok={e.get('ultimo_ok')} ciclo={e.get('ciclo')}")
+    return 0
+
+
 def testar_clique() -> int:
     with sync_playwright() as p:
         _, context = cofre.conectar(p)
@@ -332,11 +347,14 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Servico da Localiza (cofre de login + ciclo diario).")
     ap.add_argument("--rodar-agora", action="store_true", help="faz um ciclo ja, assim que estiver logado")
     ap.add_argument("--testar-clique", action="store_true", help="confere o clique de vigia uma vez e sai")
+    ap.add_argument("--diagnostico", action="store_true", help="lista as abas do Chrome dedicado e o estado; nao mexe em nada")
     ap.add_argument("--hora", default=None, help="HH:MM do ciclo diario (padrao: HORA_DIARIA ou 20:00)")
     a = ap.parse_args(argv)
 
     if a.testar_clique:
         return testar_clique()
+    if a.diagnostico:
+        return diagnostico()
 
     trava = trava_instancia_unica()  # noqa: F841 -- manter viva ate o processo sair
     hora = parse_hora(a.hora or cfg("HORA_DIARIA", "20:00"))

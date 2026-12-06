@@ -123,16 +123,33 @@ def conectar(playwright, url_inicial: str = PORTAL):
 
 def aba_vigia(context, url_inicial: str = PORTAL):
     """
-    A aba que fica parada no portal e faz o clique periodico: a primeira aba do Chrome
-    (a mesma em que o login foi feito a mao). Nao procura por URL de proposito: durante
-    o login a aba passa por paginas de verificacao e abrir outra aba nessa hora
-    atrapalharia quem esta logando.
+    A aba que fica parada no portal e faz o clique periodico: a primeira aba que JA
+    esta na home logada (checagem passiva, sem recarregar nada). Se nenhuma estiver,
+    a primeira aba do Chrome. Olhar so a primeira aba nao basta (confirmado
+    2026-12-06): o login pode terminar em outra aba, e a ordem das abas muda entre
+    conexoes -- o servico ficava "deslogado" com o Chrome logado.
+    Nunca abre aba nova se ja existe alguma: durante o login isso atrapalharia.
     """
+    for page in context.pages:
+        if esta_logado(page):
+            return page
     if context.pages:
         return context.pages[0]
     page = context.new_page()
     page.goto(url_inicial)
     return page
+
+
+def descrever_abas(context) -> list[str]:
+    """Para diagnostico: cada aba, se esta logada, e a URL SEM query (pode ter token de sessao)."""
+    linhas = []
+    for i, page in enumerate(context.pages):
+        try:
+            url = page.url.split("?", 1)[0].split("#", 1)[0]
+        except Exception:
+            url = "?"
+        linhas.append(f"aba {i}: {'LOGADA' if esta_logado(page) else 'nao logada'}  {url}")
+    return linhas or ["(nenhuma aba aberta)"]
 
 
 def esta_logado(page) -> bool:
