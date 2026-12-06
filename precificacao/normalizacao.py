@@ -6,6 +6,8 @@ Aqui a gente padroniza tudo (ex.: nome do modelo em maiusculas, "12" meses,
 "1000" km/mes) pra base final ficar filtravel pelas vendedoras num Excel unico.
 """
 
+from __future__ import annotations
+
 from modelos import LinhaPreco
 
 

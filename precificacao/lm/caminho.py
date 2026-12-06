@@ -13,6 +13,8 @@ Portal dealer (pedidos): https://portaldealer.lmmobilidade.com.br/orders
 PENDENTE: URL da tabela, varredura por cor, faixa 2, ordem dinamica -> LinhaPreco.
 """
 
+from __future__ import annotations
+
 from modelos import LinhaPreco
 
 PORTAL_PEDIDOS = "https://portaldealer.lmmobilidade.com.br/orders"

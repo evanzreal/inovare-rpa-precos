@@ -10,6 +10,8 @@ o que trava o Chrome durante a inicializacao. A funcao _abrir_vps contorna isso
 lancando o Chrome em um mount namespace proprio via `unshare --mount`.
 """
 
+from __future__ import annotations
+
 import sys
 import glob
 import subprocess

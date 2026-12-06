@@ -8,6 +8,8 @@ Ordem por facilidade (da reuniao): Unidas e Fluor primeiro; LM e Movida por ulti
 Caminhos nao implementados sao pulados (com aviso), sem quebrar o fluxo.
 """
 
+from __future__ import annotations
+
 from modelos import LinhaPreco
 from .normalizacao import normalizar
 from .unidas.caminho import Unidas

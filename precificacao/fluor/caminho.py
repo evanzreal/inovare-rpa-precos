@@ -7,6 +7,8 @@ entrar na pagina, raspa direto. Tem so uma "bolinha"/loader, mas nao cai.
 PENDENTE: URL, abrir as secoes e raspar a tabela -> LinhaPreco.
 """
 
+from __future__ import annotations
+
 from modelos import LinhaPreco
 
 

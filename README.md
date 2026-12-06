@@ -81,21 +81,31 @@ ele retoma sozinho, inclusive um ciclo atrasado, de onde parou.
 
 ### Instalar (uma vez, no PC dedicado)
 
+Clone na **pasta de usuário** (`~`), não em Documentos/Mesa: no Mac, um LaunchAgent é
+barrado pelo sistema ao ler essas pastas. Python 3.9 ou mais novo (o do Mac serve).
+
 ```bash
-git clone https://github.com/evanzreal/inovare-rpa-precos.git && cd inovare-rpa-precos
+cd ~ && git clone https://github.com/evanzreal/inovare-rpa-precos.git && cd inovare-rpa-precos
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cp .env.example .env        # preencha SUPA_PROJECTID, SUPA_SECRETKEY (e CARGA_GITHUB_TOKEN)
 
-# 1) primeiro login, acompanhando: abre o Chrome dedicado e espera você logar
+# 1) sobe o serviço; abre o Chrome dedicado. Faça o login NESSA janela.
+#    Deixe este terminal aberto: é ele que roda o ciclo das 20h.
 .venv/bin/python servico_localiza.py
-# 2) com o login feito, confira o clique (em outro terminal)
+
+# 2) (outro terminal) com o login feito, confira o clique de vigia
 .venv/bin/python servico_localiza.py --testar-clique
-# 3) 1º ciclo acompanhado, sem esperar as 20h (pare com Ctrl-C quando quiser)
+
+# 3) só se já passou das 20h e quer o ciclo de hoje: Ctrl-C no terminal 1
+#    (o Chrome e o login continuam abertos) e suba de novo com:
 .venv/bin/python servico_localiza.py --rodar-agora
 
-# 4) deixar para sempre (Mac): sobe no login e reinicia sozinho
+# 4) deixar para sempre (Mac): Ctrl-C no terminal 1 e então
 bash deploy/mac/instalar.sh
 ```
+
+Só pode haver **um** serviço por cofre. Se você esquecer um aberto, o segundo avisa no
+log e espera o primeiro sair (não rodam juntos). `--testar-clique` pode rodar junto.
 
 Atualizar depois: `bash deploy/mac/atualizar.sh` (reinicia só o Python; o login fica).
 No Windows: Agendador de Tarefas → "Ao fazer logon" → `.venv\Scripts\python.exe servico_localiza.py`,

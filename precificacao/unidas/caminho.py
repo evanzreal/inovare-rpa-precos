@@ -8,6 +8,8 @@ repetida). So pessoa juridica por enquanto.
 PENDENTE: URL logada, seletor do botao de download, parsear o arquivo -> LinhaPreco.
 """
 
+from __future__ import annotations
+
 from modelos import LinhaPreco
 
 

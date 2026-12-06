@@ -141,6 +141,8 @@ escrever cada trecho de codigo:
 16. Ler "Valor PMT Final" e "Km Excedente".
 """
 
+from __future__ import annotations
+
 import csv
 import datetime
 import re

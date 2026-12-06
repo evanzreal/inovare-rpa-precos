@@ -12,6 +12,8 @@ Price Intelligence espera e salvar em
 `etl/extract.py` + `etl/seed_supabase.py` la.
 """
 
+from __future__ import annotations
+
 from navegador import abrir_navegador
 from precificacao.pipeline import rodar
 

@@ -7,6 +7,8 @@ URL da tabela: https://revendedor.livre.com.br/livre-para-voce/tabela-de-precos
 PENDENTE: inspecionar a tela (download? raspagem?), mapear e gerar LinhaPreco.
 """
 
+from __future__ import annotations
+
 from modelos import LinhaPreco
 
 URL_TABELA = "https://revendedor.livre.com.br/livre-para-voce/tabela-de-precos"

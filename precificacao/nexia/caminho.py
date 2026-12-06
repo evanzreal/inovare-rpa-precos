@@ -8,6 +8,8 @@ Provavelmente assinatura/precos de veiculos Stellantis (Fiat, Jeep, Peugeot, Cit
 A CONFIRMAR: e precificacao (tabela) e/ou tambem analise de credito? Mapear ao inspecionar.
 """
 
+from __future__ import annotations
+
 from modelos import LinhaPreco
 
 URL = "https://portal.nexiassessoria.com.br/auth/mobility/stellantis"

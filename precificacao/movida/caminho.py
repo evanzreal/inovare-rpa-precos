@@ -8,6 +8,8 @@ em vez de raspar o site.
 PENDENTE: ler o Excel existente da Movida -> LinhaPreco (padronizado).
 """
 
+from __future__ import annotations
+
 from modelos import LinhaPreco
 
 

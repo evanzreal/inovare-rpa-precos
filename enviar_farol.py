@@ -26,6 +26,8 @@ Uso manual:
 Sem dependencias alem da biblioteca padrao.
 """
 
+from __future__ import annotations
+
 import argparse
 import csv
 import datetime

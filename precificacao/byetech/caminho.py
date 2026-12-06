@@ -23,6 +23,8 @@ PENDENTE: inspecionar a tela logada, mapear filtros/cards/detalhe -> LinhaPreco
 (preencher locadora a partir do selo do card).
 """
 
+from __future__ import annotations
+
 from modelos import LinhaPreco
 
 BASE = "https://crm.byetech.pro/"

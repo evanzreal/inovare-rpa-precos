@@ -5,6 +5,8 @@ diario e envio ao Farol (rede simulada).
     .venv/bin/python -m unittest discover -s tests -t . -v
 """
 
+from __future__ import annotations
+
 import csv
 import datetime as dt
 import json
@@ -148,6 +150,28 @@ class TestAgenda(unittest.TestCase):
         self.assertFalse(srv.ciclo_devido(agora + dt.timedelta(hours=2), estado, self.H))     # desistiu do dia
         # ...mas o dia seguinte comeca limpo
         self.assertTrue(srv.ciclo_devido(dt.datetime(2026, 12, 8, 20, 1), estado, self.H))
+
+
+class TestTrava(unittest.TestCase):
+    def test_segunda_instancia_espera_e_assume_quando_a_primeira_sai(self):
+        porta = 19399  # porta de teste, longe das do cofre
+        primeira = srv.trava_instancia_unica(porta)
+        tentativas = []
+
+        class Desistiu(Exception):
+            pass
+
+        def dorme(_s):
+            tentativas.append(1)
+            raise Desistiu  # sem isso a segunda esperaria para sempre (e o certo em producao)
+
+        with mock.patch.object(srv.time, "sleep", dorme), mock.patch.object(srv, "log"):
+            with self.assertRaises(Desistiu):
+                srv.trava_instancia_unica(porta)          # primeira viva -> segunda espera
+        self.assertEqual(len(tentativas), 1)
+        primeira.close()                                  # primeira "morreu"
+        segunda = srv.trava_instancia_unica(porta)        # agora a segunda assume
+        segunda.close()
 
 
 class TestEnvio(unittest.TestCase):

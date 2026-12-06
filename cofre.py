@@ -19,6 +19,8 @@ Chrome por CDP (connect_over_cdp): abre a propria aba, trabalha, fecha SO a aba.
   reiniciar o PC ou deixar o computador dormir = logar de novo.
 """
 
+from __future__ import annotations
+
 import os
 import subprocess
 import sys

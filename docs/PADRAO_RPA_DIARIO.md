@@ -109,6 +109,10 @@ os outros; (d) o RPA nunca mexe nas suas abas.
 - **Primeira instalação não dispara ciclo.** `ultimo_ok` começa na referência de agora;
   o primeiro ciclo é o próximo horário. Para rodar já: `--rodar-agora`.
 - Estado em JSON (`saidas/estado_servico.json`), gravação atômica (tmp + `os.replace`).
+- **Uma instância por cofre.** Trava = porta local `COFRE_PORTA + 1000` (o sistema solta
+  sozinho quando o processo morre; nunca sobra trava velha). A segunda instância **espera**
+  a primeira sair, em vez de rodar junto. Dois serviços no mesmo Chrome = dois ciclos no
+  mesmo plano.
 - Novo ciclo **arquiva** plano e resultado anteriores em `saidas/historico/` (não apaga).
 
 ## 6. Coletor: regras para ciclos longos
@@ -154,8 +158,10 @@ enviado · Farol carregou · Farol recusou · aviso de conferência.
 ## 9. Operação
 
 **Instalar (uma vez, no PC dedicado)** — ver `README.md` ("Serviço diário"):
-clone → venv → `.env` → `servico_localiza.py` (loga na janela) → `--testar-clique` →
-`--rodar-agora` acompanhado → `deploy/mac/instalar.sh`.
+clone **na pasta de usuário** (`~`; no Mac o LaunchAgent é barrado em Documentos/Mesa) →
+venv → `.env` → `servico_localiza.py` (loga na janela; fica rodando) → `--testar-clique`
+em outro terminal → para deixar para sempre, Ctrl-C e `deploy/mac/instalar.sh`.
+Python 3.9+ (todos os módulos usam `from __future__ import annotations`; o 3.9 do Mac serve).
 
 **Atualizar sem derrubar login:** `deploy/mac/atualizar.sh` (`git pull` →
 `pip install` → `launchctl kickstart -k`). Só o Python reinicia. Se pegar ciclo em
@@ -185,10 +191,11 @@ assim), Chrome instalado, relógio no fuso de Brasília (`HORA_DIARIA` é hora d
 
 ## 11. Como foi testado (e como repetir)
 
-`python -m unittest discover -s tests -t . -v` (20 testes: conferência, agenda, envio).
+`python -m unittest discover -s tests -t . -v` (21 testes: conferência, agenda, envio, trava),
+verdes no Python 3.14 e no 3.9 do Mac.
 `python enviar_farol.py --dry-run` confere o CSV atual sem enviar.
 Cofre com Chrome descartável: `COFRE_PORTA=9399 COFRE_PERFIL=<tmp> COFRE_HEADLESS=1`,
-página local com `<input placeholder="Search...">`. Verificado: Chrome escuta só em
+página local com `<input placeholder="Search...">` (no 3.14 e no 3.9). Verificado: Chrome escuta só em
 `127.0.0.1`; o clique real dá foco no campo; o visitante abre e fecha só a aba dele; URL
 `/login` = deslogado; **o Chrome sobrevive à saída do Python**.
 

@@ -5,6 +5,8 @@ Cada locadora coleta sua tabela de precos (download ou raspagem) e devolve uma
 lista de LinhaPreco. O pipeline junta tudo, normaliza e gera uma base unica.
 """
 
+from __future__ import annotations
+
 from typing import Protocol, runtime_checkable
 
 from modelos import LinhaPreco

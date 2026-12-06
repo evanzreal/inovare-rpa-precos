@@ -8,6 +8,8 @@ entao precisa manter ativa / relogar.
 PENDENTE: URL, fluxo de filtro PF/PJ, raspagem das combinacoes -> LinhaPreco.
 """
 
+from __future__ import annotations
+
 from modelos import LinhaPreco
 
 

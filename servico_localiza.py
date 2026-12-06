@@ -38,6 +38,8 @@ Configuracao (.env na raiz ou variaveis de ambiente), tudo opcional exceto SUPA_
 O relogio e o do PC: se ele nao estiver em horario de Brasilia, ajuste HORA_DIARIA.
 """
 
+from __future__ import annotations
+
 import argparse
 import datetime as dt
 import json
@@ -152,6 +154,32 @@ def alertar(estado: dict, texto: str, chave: str, cada_min: int = 0) -> None:
             urllib.request.urlopen(req, timeout=10).close()
         except Exception as e:
             log(f"(webhook de alerta falhou: {e})")
+
+
+def trava_instancia_unica(porta: int | None = None, espera_s: int = 30):
+    """
+    Um servico por cofre. Dois servicos no mesmo Chrome rodariam dois ciclos ao mesmo
+    tempo no mesmo plano. A trava e uma porta local (COFRE_PORTA + 1000): o sistema a
+    solta sozinho quando o processo morre, entao nunca sobra trava velha. Se ja houver
+    um servico rodando, este ESPERA ele sair (ex.: o do terminal, quando o LaunchAgent
+    sobe) em vez de rodar junto. Devolve o socket: guarde a referencia enquanto viver.
+    """
+    import socket
+    porta = porta or cofre.PORTA + 1000
+    avisou = False
+    while True:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            s.bind((cofre.HOST, porta))
+            s.listen(1)
+            return s
+        except OSError:
+            s.close()
+            if not avisou:
+                log(f"ja existe um servico_localiza rodando (trava na porta {porta}); "
+                    "espero ele sair antes de comecar.")
+                avisou = True
+            time.sleep(espera_s)
 
 
 def manter_acordado() -> None:
@@ -310,6 +338,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.testar_clique:
         return testar_clique()
 
+    trava = trava_instancia_unica()  # noqa: F841 -- manter viva ate o processo sair
     hora = parse_hora(a.hora or cfg("HORA_DIARIA", "20:00"))
     keepalive_s = max(1, int(float(cfg("KEEPALIVE_MIN", "10")) * 60))
     estado = ler_estado(dt.datetime.now(), hora)
