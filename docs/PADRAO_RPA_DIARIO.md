@@ -96,6 +96,13 @@ os outros; (d) o RPA nunca mexe nas suas abas.
 - Deslogado → **só olha**, não recarrega: recarregar atrapalha quem digita senha/2FA.
 - A vigia é a **primeira aba**; nunca procurar a aba por URL (durante o login a URL muda
   e abrir outra aba atrapalha quem está logando).
+- **Armadilha do Playwright síncrono (pegou no 1º uso real):** os eventos do navegador
+  ("a aba navegou") só são processados quando o Python chama o Playwright. Com
+  `time.sleep` entre checagens, `page.url` fica **congelada** no valor antigo — o serviço
+  subia no `/login`, você logava e ele seguia "deslogado" para sempre. Regra: antes de
+  ler `page.url`, faça uma ida-e-volta (`page.title()`), e espere com
+  `page.wait_for_timeout`, nunca `time.sleep`. Teste com **duas conexões** (uma navega,
+  a outra checa), não só com conexão nova — conexão nova sempre lê a URL atual.
 - Limites que o clique **não resolve**: expiração absoluta imposta pelo portal e
   revalidação de dispositivo (2FA periódico). Para isso existe o aviso de queda.
 
