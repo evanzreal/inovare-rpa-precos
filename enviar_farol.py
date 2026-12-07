@@ -20,7 +20,9 @@ impressa por este modulo.
 
 Uso manual:
     python enviar_farol.py --dry-run          # so confere o CSV, nao envia nada
+    python enviar_farol.py --checar           # so confere se a chave do .env e a secreta
     python enviar_farol.py                    # confere e envia
+    python enviar_farol.py --data 2026-12-06  # idem, com a data do ciclo no nome
     python enviar_farol.py --forcar           # envia mesmo reprovado (por sua conta)
 
 Sem dependencias alem da biblioteca padrao.
@@ -176,6 +178,32 @@ def _supabase(env: dict) -> tuple[str, dict]:
     return base, cab
 
 
+def checar_chave(env: dict | None = None) -> None:
+    """
+    Confere, SEM escrever nada, que SUPA_SECRETKEY e a chave SECRETA do projeto.
+
+    Com a chave publica (sb_publishable_... / anon) a coleta inteira roda e o envio so
+    morre no fim, com "new row violates row-level security policy" -- foi o que
+    aconteceu no 1o ciclo real (2026-12-07, 4h30 de coleta e nada no Farol). Por isso o
+    servico chama isto ao subir e antes de cada ciclo: o aviso sai na hora, nao 5h depois.
+    O teste: ler o bucket privado. So a chave secreta o enxerga; a publica recebe
+    "Bucket not found".
+    """
+    env = env if env is not None else carregar_env()
+    base, cab = _supabase(env)
+    if env["SUPA_SECRETKEY"].startswith("sb_publishable_"):
+        raise ErroEnvio("a SUPA_SECRETKEY do .env e a chave PUBLICA (sb_publishable_...). "
+                        "Troque pela SECRETA (sb_secret_...): Supabase > Project Settings > API Keys > Secret keys.")
+    try:
+        _http("GET", f"{base}/storage/v1/bucket/{BUCKET}", cab, timeout=30)
+    except ErroEnvio as e:
+        if "-> HTTP" not in str(e):
+            raise  # sem rede: nao da pra afirmar nada sobre a chave
+        raise ErroEnvio(f"a SUPA_SECRETKEY do .env nao e a chave secreta do projeto {env['SUPA_PROJECTID']} "
+                        f"(nao enxerga o bucket {BUCKET}). Use a sb_secret_...: Supabase > Project Settings > "
+                        f"API Keys > Secret keys. Detalhe: {e}") from e
+
+
 def _http(metodo: str, url: str, cabecalhos: dict, corpo: bytes | None = None, timeout: int = 60) -> bytes:
     req = urllib.request.Request(url, data=corpo, method=metodo, headers=cabecalhos)
     try:
@@ -277,7 +305,27 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--plano", type=Path, default=CAMINHO_PLANO)
     ap.add_argument("--dry-run", action="store_true", help="so confere; nao envia")
     ap.add_argument("--forcar", action="store_true", help="envia mesmo com problemas na conferencia")
+    ap.add_argument("--checar", action="store_true", help="so confere se a chave do .env e a secreta; nao envia")
+    ap.add_argument("--data", default=None,
+                    help="AAAA-MM-DD do ciclo (vai no nome do arquivo no Farol; padrao: hoje). "
+                         "Ex.: reenviar a coleta da noite de ontem com --data de ontem")
     a = ap.parse_args(argv)
+
+    if a.data:
+        try:
+            datetime.date.fromisoformat(a.data)
+        except ValueError:
+            print(f"--data invalida: {a.data!r} (use AAAA-MM-DD)")
+            return 2
+    if a.checar or not a.dry_run:
+        try:
+            checar_chave()
+        except ErroEnvio as e:
+            print(f"CHAVE: {e}")
+            return 2
+        print("chave OK (secreta do projeto certo).")
+        if a.checar:
+            return 0
 
     rel = validar(a.csv, a.plano)
     print(_relatorio(rel))
@@ -287,7 +335,7 @@ def main(argv: list[str] | None = None) -> int:
         print("NAO enviado (use --forcar se tiver certeza).")
         return 1
     try:
-        carga_id, disparo = enviar(a.csv)
+        carga_id, disparo = enviar(a.csv, data_iso=a.data)
     except ErroEnvio as e:
         print(f"ERRO ao enviar: {e}")
         return 2

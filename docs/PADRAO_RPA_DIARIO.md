@@ -152,6 +152,13 @@ Action carga.yml → etl/carga_nova.py → banco + acervo bases_base/N`.
   dias** (o GitHub atrasa/pula agendamentos). Não conte com ela.
 - Segredos só no `.env` (gitignored): `SUPA_PROJECTID`, `SUPA_SECRETKEY` (acesso
   **total** ao banco), `CARGA_GITHUB_TOKEN`. Mensagens de erro nunca incluem a chave.
+- **Conferir a chave ao subir o serviço e antes de cada ciclo, sem escrever nada**
+  (`enviar_farol.checar_chave`: ler o bucket privado, que só a chave secreta enxerga).
+  No 1º ciclo real (06→07/12/2026) colaram a chave **pública** (`sb_publishable_…`) no
+  lugar da secreta (`sb_secret_…`): 4h30 de coleta perfeita e o envio negado no fim
+  com `new row violates row-level security policy`. Erro de configuração tem que
+  aparecer no minuto 0, não no fim. Reenviar uma coleta pronta:
+  `enviar_farol.py --data AAAA-MM-DD`.
 
 ## 8. Avisos
 
@@ -198,7 +205,7 @@ assim), Chrome instalado, relógio no fuso de Brasília (`HORA_DIARIA` é hora d
 
 ## 11. Como foi testado (e como repetir)
 
-`python -m unittest discover -s tests -t . -v` (21 testes: conferência, agenda, envio, trava),
+`python -m unittest discover -s tests -t . -v` (28 testes: conferência, agenda, envio, trava, chave),
 verdes no Python 3.14 e no 3.9 do Mac.
 `python enviar_farol.py --dry-run` confere o CSV atual sem enviar.
 Cofre com Chrome descartável: `COFRE_PORTA=9399 COFRE_PERFIL=<tmp> COFRE_HEADLESS=1`,
@@ -209,13 +216,13 @@ página local com `<input placeholder="Search...">` (no 3.14 e no 3.9). Verifica
 ## 12. O que NÃO está verificado (honestidade)
 
 - Efeito real do vigia no portal da Localiza (tempo de inatividade/expiração absoluta).
-- O portal mudou para `assinaturarevendas.localiza.com`; `coletar()` após o redirect
-  nunca rodou. O 1º ciclo acompanhado existe para isso.
 - Placeholder `Search...` com o Chrome dedicado (idioma): `--lang/--accept-lang=pt-BR`
   foram postos para manter o comportamento anterior, mas não foi visto ao vivo.
-- Envio real ao Supabase e o disparo real da Action (testados só com rede simulada).
+- Envio real ao Supabase e o disparo real da Action (testados só com rede simulada;
+  a checagem da chave foi testada ao vivo, só leitura).
 - LaunchAgent e Windows (scripts só tiveram a sintaxe conferida).
-- Ciclo completo de ~4h30 dentro do serviço.
+- ~~Ciclo completo de ~4h30 dentro do serviço~~ — verificado em 06→07/12/2026: 225
+  modelos, 11.475 linhas, conferência OK, no domínio novo (o envio falhou pela chave).
 
 ## 13. Prompt para pedir o próximo
 

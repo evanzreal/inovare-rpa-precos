@@ -238,6 +238,24 @@ def _falha(estado: dict, ciclo: dict, motivo: str) -> None:
     salvar_estado(estado)
 
 
+def avisar_se_chave_errada(estado: dict, complemento: str = "") -> bool | None:
+    """
+    Avisa NA HORA se a chave do Supabase no .env nao serve para enviar (ex.: colaram a
+    publica no lugar da secreta) -- senao o erro so aparece no fim de 4h30 de coleta.
+    True = chave OK; False = chave errada (avisou); None = sem rede, nao deu pra saber.
+    """
+    try:
+        enviar_farol.checar_chave()
+        return True
+    except enviar_farol.ErroEnvio as e:
+        if "sem resposta" in str(e):
+            log(f"(nao consegui conferir a chave do Farol agora: {e})")
+            return None
+        alertar(estado, f"o envio ao Farol VAI FALHAR: {e} {complemento}".strip(), "chave")
+        salvar_estado(estado)
+        return False
+
+
 def rodar_ciclo(context, estado: dict, ref: str) -> None:
     ciclo = estado.get("ciclo")
     if not ciclo or ciclo["referencia"] != ref:
@@ -250,6 +268,8 @@ def rodar_ciclo(context, estado: dict, ref: str) -> None:
         f"({'so envio' if ciclo['coletado'] else 'coleta + envio'}) ===")
 
     if not ciclo["coletado"]:
+        avisar_se_chave_errada(estado, f"A coleta roda mesmo assim; depois de corrigir o .env, envie com "
+                                       f"`enviar_farol.py --data {ref}`.")
         try:
             Localiza().coletar(context, esperar_login_s=20)
         except SessaoExpirada as e:
@@ -366,6 +386,8 @@ def main(argv: list[str] | None = None) -> int:
     manter_acordado()
     log(f"servico no ar. Ciclo diario as {hora:%H:%M}; clique de vigia a cada {keepalive_s // 60} min; "
         f"Chrome dedicado na porta {cofre.PORTA}.")
+    if avisar_se_chave_errada(estado) is True:
+        log("chave do Farol OK (o envio vai passar).")
 
     pw = None
     context = None

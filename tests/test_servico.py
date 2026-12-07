@@ -238,5 +238,71 @@ class TestEnvio(unittest.TestCase):
         self.assertNotIn(self.ENV["SUPA_SECRETKEY"], str(cm.exception))
 
 
+class TestChave(unittest.TestCase):
+    """1o ciclo real (2026-12-07): chave publica no .env -> 4h30 de coleta e envio negado no fim."""
+
+    def test_chave_publica_reprova_sem_ir_a_rede(self):
+        env = {"SUPA_PROJECTID": "projx", "SUPA_SECRETKEY": "sb_publishable_abc123"}
+        with mock.patch.object(enviar_farol, "_http", side_effect=AssertionError("nao devia chamar")):
+            with self.assertRaises(enviar_farol.ErroEnvio) as cm:
+                enviar_farol.checar_chave(env)
+        self.assertIn("PUBLICA", str(cm.exception))
+        self.assertNotIn("abc123", str(cm.exception))
+
+    def test_chave_sem_acesso_ao_bucket_reprova(self):
+        env = {"SUPA_PROJECTID": "projx", "SUPA_SECRETKEY": "eyJqualquer.coisa.aqui"}
+        negado = enviar_farol.ErroEnvio("GET https://projx.supabase.co/storage/v1/bucket/farol-bases -> HTTP 400: b'Bucket not found'")
+        with mock.patch.object(enviar_farol, "_http", side_effect=negado):
+            with self.assertRaises(enviar_farol.ErroEnvio) as cm:
+                enviar_farol.checar_chave(env)
+        self.assertIn("nao e a chave secreta", str(cm.exception))
+        self.assertNotIn("eyJqualquer", str(cm.exception))
+
+    def test_chave_secreta_passa_e_so_le(self):
+        chamadas = []
+        env = {"SUPA_PROJECTID": "projx", "SUPA_SECRETKEY": "sb_secret_xyz"}
+        with mock.patch.object(enviar_farol, "_http", lambda m, u, c, corpo=None, timeout=60: chamadas.append((m, u)) or b"{}"):
+            enviar_farol.checar_chave(env)
+        self.assertEqual(chamadas, [("GET", "https://projx.supabase.co/storage/v1/bucket/farol-bases")])
+
+    def test_sem_rede_nao_acusa_a_chave(self):
+        env = {"SUPA_PROJECTID": "projx", "SUPA_SECRETKEY": "sb_secret_xyz"}
+        sem_rede = enviar_farol.ErroEnvio("GET https://projx.supabase.co/storage/v1/bucket/farol-bases -> sem resposta (timeout)")
+        with mock.patch.object(enviar_farol, "_http", side_effect=sem_rede):
+            with self.assertRaises(enviar_farol.ErroEnvio) as cm:
+                enviar_farol.checar_chave(env)
+        self.assertNotIn("nao e a chave secreta", str(cm.exception))
+        estado = {"alertas": {}}
+        with mock.patch.object(enviar_farol, "checar_chave", side_effect=sem_rede), \
+                mock.patch.object(srv, "salvar_estado"):
+            self.assertIsNone(srv.avisar_se_chave_errada(estado))
+        self.assertEqual(estado["alertas"], {})
+
+    def test_servico_avisa_chave_errada(self):
+        estado = {"alertas": {}}
+        with mock.patch.object(enviar_farol, "checar_chave", side_effect=enviar_farol.ErroEnvio("chave PUBLICA")), \
+                mock.patch.object(srv, "salvar_estado"), \
+                mock.patch.object(srv.subprocess, "run"):
+            self.assertFalse(srv.avisar_se_chave_errada(estado))
+        self.assertIn("chave", estado["alertas"])
+
+    def test_cli_envia_com_a_data_do_ciclo(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        csv_ = escrever_csv(Path(tmp.name), {"A": 51})
+        with mock.patch.object(enviar_farol, "checar_chave"), \
+                mock.patch.object(enviar_farol, "enviar", return_value=(5, "na fila")) as env_, \
+                mock.patch("builtins.print"):
+            self.assertEqual(enviar_farol.main(["--csv", str(csv_), "--plano", str(csv_) + ".nao",
+                                                "--data", "2026-12-06"]), 0)
+        self.assertEqual(env_.call_args.kwargs["data_iso"], "2026-12-06")
+
+    def test_cli_nao_envia_com_chave_errada(self):
+        with mock.patch.object(enviar_farol, "checar_chave", side_effect=enviar_farol.ErroEnvio("x")), \
+                mock.patch.object(enviar_farol, "enviar", side_effect=AssertionError("nao devia enviar")), \
+                mock.patch("builtins.print"):
+            self.assertEqual(enviar_farol.main(["--data", "2026-12-06"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
